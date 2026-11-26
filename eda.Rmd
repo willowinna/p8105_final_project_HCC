@@ -17,8 +17,6 @@ df = read_csv("data/liver_clean.csv") |>
 ```
 
 ## Cohort Characteristics
-
-*TODO: descriptive table comparing pre-pandemic and pandemic cohorts.*
 ```{r monthly distribution}
 df |> 
   mutate(
@@ -38,6 +36,7 @@ df |>
   theme_minimal()
 ```
 
+The monthly distribution of diagnosed patients before and during the pandemic reveals a clear overall decline in patient volume combined with significantly increased volatility. Pre-pandemic months maintained a higher, more stable baseline while the pandemic period saw drops in most months. 
 
 ```{r HCC&ICC counts}
 df |> 
@@ -53,7 +52,7 @@ df |>
   ) +
   theme_minimal() 
 ```
-
+Both cancer types show a marked decline during the pandemic, but the magnitude of the drop differs. HCC counts fell sharply from 190 to 120, a decrease of 70 patients (approximately 37%). In contrast, ICC counts dropped only modestly from 76 to 64, a reduction of just 12 patients (roughly 16%). The data indicates that while the pandemic reduced the diagnosis of both cancers, the decline was more significant for HCC.
 ```{r etiology}
 df |>
   count(period, etiology) |>
@@ -73,19 +72,7 @@ df |>
   
 ```
 
-```{r tumor size & age}
-ggplot(df, aes(x = age, y = tumor_size, color = period)) +
-  geom_point(alpha = 0.6, size = 2) +
-  geom_smooth(method = "lm", se = TRUE, linetype = "dashed") + 
-  facet_wrap(~ period) +
-  labs(
-    title = "Age vs. Tumor Size Trends by Period",
-    x = "Age (Years)",
-    y = "Tumor Size (cm)",
-    color = "Period"
-  ) +
-  theme_minimal()
-```
+The chart compares the percentage distribution of liver cancer etiologies between the pre-pandemic and pandemic periods, revealing a notable shift in the underlying causes of liver disease during the pandemic. While ARLD and NAFLD remained the dominant etiologies throughout both periods, the pandemic was associated with a notable rise in unclassified CLD cases and a modest reduction in the share of alcohol- and fatty-liver-related diagnoses.
 
 ```{r}
 df |>
@@ -104,10 +91,9 @@ df |>
   ) +
   theme_minimal()
 ```
+The bar chart compares the proportion of incidental, surveillance, and symptomatic case detections between the pre-pandemic and pandemic periods. Symptomatic detection jumped from 38.7% to 53.3%, becoming the dominant pathway during the pandemic. In contrast, both surveillance-based detection and incidental detection experienced notable declines.The data strongly suggests that the pandemic severely disrupted routine screening and opportunistic healthcare visits.
 
-
-## Clinical Presentation
-
+### Clinical Presentation
 
 ```{r satge&presentation}
 df |> 
@@ -128,31 +114,9 @@ df |>
   theme_minimal() +
   scale_fill_brewer(palette = "Set2")
 ```
+The stacked bar chart illustrates the proportion of how patients were initially diagnosed across different TNM stages. Early-stage (Stage I) tumors are primarily detected through proactive measures, with incidental findings and surveillance serving as the main routes. As the disease progresses to Stage IV, the diagnostic landscape shifts dramatically; symptomatic presentations surge to roughly 75%, while proactive surveillance is nearly eliminated. This indicates that proactive screening and incidental imaging are crucial for catching early-stage disease, whereas late-stage diagnoses are overwhelmingly driven by patients presenting with severe symptoms.
 
-*TODO: stage, tumor size, mode of presentation by period.*
-
-## Treatment Patterns
-*TODO: treatment received and time to treatment by period.*
-
-```{r}
-df |> 
-  filter(!is.na(tnm_stage), !is.na(treatment)) |> 
-  count(tnm_stage, treatment) |> 
-  group_by(tnm_stage) |> 
-  mutate(percentage = n / sum(n) * 100) |> 
-  ungroup() |> 
-  ggplot(aes(x = tnm_stage, y = percentage, fill = treatment)) +
-  geom_col(position = "fill", width = 0.6) +
-  scale_y_continuous(labels = scales::percent_format()) +
-  labs(
-    title = "Treatment Distribution Across TNM Stages",
-    x = "TNM Stage",
-    y = "Percentage",
-    fill = "Treatment Type"
-  ) +
-  theme_minimal() +
-  scale_fill_brewer(palette = "Set2") 
-```
+### Treatment Patterns
 
 ```{r}
 df |> 
@@ -175,4 +139,7 @@ df |>
   theme_minimal() +
   scale_fill_brewer(palette = "Set2")
 ```
-- Orthotopic Liver Transplantation became harder during the pandemic.
+
+This stacked bar chart compares treatment modality distributions across TNM stages between the pre-pandemic and pandemic periods. Across most stages, supportive care remained the dominant treatment in both periods. However, the pandemic period showed a marked decrease in curative and locoregional interventions for early-stage patients. 
+
+At Stage I, TACE and ablation proportions contracted considerably during the pandemic, while supportive care expanded to over 50%. Similarly, Stage II saw curative-intent options like resection and SIRT shrink, with supportive care growing from roughly 40% to nearly 65%. The most striking change occurs in advanced stages: at Stage IV, medical therapy and supportive care accounted for mostly all treatments, with ablative and resective options disappearing entirely. Orthotopic Liver Transplantation (OLTx) became far less frequent during the pandemic, appearing only in a small fraction of Stage II and III cases, likely due to resource constraints, infection risks, and the suspension of elective transplant programs. 
