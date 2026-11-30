@@ -388,6 +388,12 @@ div.tocify {
 </div>
 
 
+<p>Using the tidied dataset, we can conduct some exploratory analysis
+about following topics:</p>
+<ul>
+<li>Comparisons between pre-pandemic and pandemic.</li>
+<li>Clinical presentations and treatment in different TMN stages.</li>
+</ul>
 <pre class="r"><code>df = read_csv(&quot;data/liver_clean.csv&quot;) |&gt;
   mutate(
     period = factor(period, levels = c(&quot;Pre-pandemic&quot;, &quot;Pandemic&quot;))
@@ -438,26 +444,79 @@ diagnosis of both cancers, the decline was more significant for HCC.</p>
 <pre class="r"><code>df |&gt;
   count(period, etiology) |&gt;
   group_by(period) |&gt;
-  mutate(percentage = n / sum(n) * 100) |&gt;
-  ggplot(aes(x = period, y = percentage, fill = etiology)) +
-  geom_col(position = &quot;fill&quot;, width = 0.6) +
-  scale_y_continuous(labels = scales::percent) +
-  labs(
-    title = &quot;Etiology Spectrum Comparison Between Periods&quot;,
-    x = &quot;Period&quot;,
-    y = &quot;Percentage&quot;,
-    fill = &quot;Etiology&quot;
-  ) +
-  theme_minimal() +
-  scale_fill_brewer(palette = &quot;Paired&quot;)</code></pre>
-<p><img src="eda_files/figure-html/etiology-1.png" alt="" width="768" /></p>
-<p>The chart compares the percentage distribution of liver cancer
-etiologies between the pre-pandemic and pandemic periods, revealing a
-notable shift in the underlying causes of liver disease during the
-pandemic. While ARLD and NAFLD remained the dominant etiologies
-throughout both periods, the pandemic was associated with a notable rise
-in unclassified CLD cases and a modest reduction in the share of
-alcohol- and fatty-liver-related diagnoses.</p>
+  mutate(
+    pct = round(n / sum(n) * 100, 1),
+    display = paste0(ifelse(is.na(n), 0, n), &quot; (&quot;, pct, &quot;%)&quot;)
+  ) |&gt;
+  select(-n, -pct) |&gt; 
+  pivot_wider(
+    names_from = period, 
+    values_from = display,
+    values_fill = &quot;0 (0%)&quot;)|&gt;
+  mutate(etiology = ifelse(is.na(etiology), &quot;Unknown/NA&quot;, etiology))|&gt;
+  kable(
+    caption = &quot;Etiology Spectrum Comparison Between Periods&quot;,
+    col.names = c(&quot;Etiology&quot;, &quot;Pre-pandemic n (%)&quot;, &quot;Pandemic n (%)&quot;), 
+    align = c(&quot;l&quot;, &quot;c&quot;, &quot;c&quot;) 
+  ) </code></pre>
+<table>
+<caption>Etiology Spectrum Comparison Between Periods</caption>
+<thead>
+<tr class="header">
+<th align="left">Etiology</th>
+<th align="center">Pre-pandemic n (%)</th>
+<th align="center">Pandemic n (%)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">ARLD</td>
+<td align="center">62 (23.3%)</td>
+<td align="center">33 (17.9%)</td>
+</tr>
+<tr class="even">
+<td align="left">HCV</td>
+<td align="center">20 (7.5%)</td>
+<td align="center">4 (2.2%)</td>
+</tr>
+<tr class="odd">
+<td align="left">HH</td>
+<td align="center">6 (2.3%)</td>
+<td align="center">9 (4.9%)</td>
+</tr>
+<tr class="even">
+<td align="left">NAFLD</td>
+<td align="center">69 (25.9%)</td>
+<td align="center">51 (27.7%)</td>
+</tr>
+<tr class="odd">
+<td align="left">No established CLD</td>
+<td align="center">22 (8.3%)</td>
+<td align="center">16 (8.7%)</td>
+</tr>
+<tr class="even">
+<td align="left">Other</td>
+<td align="center">3 (1.1%)</td>
+<td align="center">4 (2.2%)</td>
+</tr>
+<tr class="odd">
+<td align="left">PBC/AIH</td>
+<td align="center">9 (3.4%)</td>
+<td align="center">3 (1.6%)</td>
+</tr>
+<tr class="even">
+<td align="left">Unknown/NA</td>
+<td align="center">75 (28.2%)</td>
+<td align="center">64 (34.8%)</td>
+</tr>
+</tbody>
+</table>
+<p>The table summarizes the distribution of etiologies across the two
+study periods. Overall, the total sample size appears relatively
+balanced between the two periods. HCV (Hepatitis C) cases saw a sharp
+proportional decline, falling from 7.5% (n=20) to 2.2% (n=4). Unknown/NA
+category rose from 28.2% (n=75) pre-pandemic to 34.8% (n=64) during the
+pandemic which is the largest single group in the pandemic period.</p>
 <pre class="r"><code>df |&gt;
   count(period, presentation) |&gt;
   group_by(period) |&gt;
@@ -484,7 +543,6 @@ disrupted routine screening and opportunistic healthcare visits.</p>
 <div id="clinical-presentation" class="section level3">
 <h3>Clinical Presentation</h3>
 <pre class="r"><code>df |&gt; 
-  filter(!is.na(tnm_stage), !is.na(presentation)) |&gt; 
   count(tnm_stage, presentation) |&gt; 
   group_by(tnm_stage) |&gt; 
   mutate(percentage = n / sum(n) * 100) |&gt; 
@@ -515,7 +573,6 @@ driven by patients presenting with severe symptoms.</p>
 <div id="treatment-patterns" class="section level3">
 <h3>Treatment Patterns</h3>
 <pre class="r"><code>df |&gt; 
-  filter(!is.na(period), !is.na(tnm_stage), !is.na(treatment)) |&gt; 
   count(period, tnm_stage, treatment) |&gt; 
   group_by(period, tnm_stage) |&gt; 
   mutate(percentage = n / sum(n) * 100) |&gt; 

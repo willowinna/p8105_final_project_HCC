@@ -2,8 +2,14 @@
 title: "Exploratory Analysis"
 ---
 
+Using the tidied dataset, we can conduct some exploratory analysis about following topics:
+
+- Comparisons between pre-pandemic and pandemic.
+- Clinical presentations and treatment in different TMN stages.
+
 ```{r setup, include = FALSE}
 library(tidyverse)
+library(knitr)
 library(plotly)
 knitr::opts_chunk$set(message = FALSE, warning = FALSE, fig.width = 8, fig.asp = 0.6)
 theme_set(theme_minimal() + theme(legend.position = "bottom"))
@@ -57,22 +63,25 @@ Both cancer types show a marked decline during the pandemic, but the magnitude o
 df |>
   count(period, etiology) |>
   group_by(period) |>
-  mutate(percentage = n / sum(n) * 100) |>
-  ggplot(aes(x = period, y = percentage, fill = etiology)) +
-  geom_col(position = "fill", width = 0.6) +
-  scale_y_continuous(labels = scales::percent) +
-  labs(
-    title = "Etiology Spectrum Comparison Between Periods",
-    x = "Period",
-    y = "Percentage",
-    fill = "Etiology"
-  ) +
-  theme_minimal() +
-  scale_fill_brewer(palette = "Paired")
+  mutate(
+    pct = round(n / sum(n) * 100, 1),
+    display = paste0(ifelse(is.na(n), 0, n), " (", pct, "%)")
+  ) |>
+  select(-n, -pct) |> 
+  pivot_wider(
+    names_from = period, 
+    values_from = display,
+    values_fill = "0 (0%)")|>
+  mutate(etiology = ifelse(is.na(etiology), "Unknown/NA", etiology))|>
+  kable(
+    caption = "Etiology Spectrum Comparison Between Periods",
+    col.names = c("Etiology", "Pre-pandemic n (%)", "Pandemic n (%)"), 
+    align = c("l", "c", "c") 
+  ) 
   
 ```
 
-The chart compares the percentage distribution of liver cancer etiologies between the pre-pandemic and pandemic periods, revealing a notable shift in the underlying causes of liver disease during the pandemic. While ARLD and NAFLD remained the dominant etiologies throughout both periods, the pandemic was associated with a notable rise in unclassified CLD cases and a modest reduction in the share of alcohol- and fatty-liver-related diagnoses.
+The table summarizes the distribution of etiologies across the two study periods. Overall, the total sample size appears relatively balanced between the two periods. HCV (Hepatitis C) cases saw a sharp proportional decline, falling from 7.5% (n=20) to 2.2% (n=4). Unknown/NA category rose from 28.2% (n=75) pre-pandemic to 34.8% (n=64) during the pandemic which is the largest single group in the pandemic period.
 
 ```{r}
 df |>
@@ -97,7 +106,6 @@ The bar chart compares the proportion of incidental, surveillance, and symptomat
 
 ```{r satge&presentation}
 df |> 
-  filter(!is.na(tnm_stage), !is.na(presentation)) |> 
   count(tnm_stage, presentation) |> 
   group_by(tnm_stage) |> 
   mutate(percentage = n / sum(n) * 100) |> 
@@ -120,7 +128,6 @@ The stacked bar chart illustrates the proportion of how patients were initially 
 
 ```{r}
 df |> 
-  filter(!is.na(period), !is.na(tnm_stage), !is.na(treatment)) |> 
   count(period, tnm_stage, treatment) |> 
   group_by(period, tnm_stage) |> 
   mutate(percentage = n / sum(n) * 100) |> 

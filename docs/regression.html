@@ -388,131 +388,886 @@ div.tocify {
 </div>
 
 
-<pre class="r"><code>df = read_csv(&quot;data/liver_clean.csv&quot;)</code></pre>
-<div id="treatment-type" class="section level2">
-<h2>Treatment Type</h2>
-<p>For HCC, how baseline characters influence patients’ treatment
-intent</p>
-<pre class="r"><code>df_hcc_model = df |&gt;
-  filter(cancer_type == &quot;HCC&quot;, !is.na(treatment_intent)) |&gt;
+<div id="how-baseline-characters-influence-patients-treatment-intent"
+class="section level1">
+<h1>How Baseline Characters Influence Patients’ Treatment Intent</h1>
+<div id="single-variable-analysis" class="section level2">
+<h2>Single-variable Analysis</h2>
+<p>To identify potential predictors of curative treatment intent, we
+first conducted single-variable logistic regression analyses for each
+baseline characteristic (period, age, sex, PS, tumor size, stage group,
+and etiology). TNM stages are grouped as Early (I-II) vs. Advanced
+(III-IV). Variables that demonstrated a statistical significance of
+<code>p&lt;0.1</code> in the single-variable analysis were subsequently
+included in the multivariable logistic regression model to calculate
+adjusted odds ratios (ORs).</p>
+<p>In the regression models, categorical variables were compared against
+the following reference groups: Female for sex, Early stage (I-II) for
+TNM stage, Pre-pandemic for period and ARLD for etiology. Age and tumor
+size were modeled as continuous variables, while PS was modeled as an
+ordinal variable.</p>
+<pre class="r"><code>df_intent_model &lt;- df |&gt;
+  filter(!is.na(treatment_intent), !is.na(period)) |&gt;
   drop_na(age, sex, ps, tumor_size, tnm_stage, etiology) |&gt;
   mutate(
     curative = ifelse(treatment_intent == &quot;Curative&quot;, 1, 0),
+    period = factor(period, levels = c(&quot;Pre-pandemic&quot;, &quot;Pandemic&quot;)),
     stage_group = ifelse(tnm_stage %in% c(&quot;I&quot;, &quot;II&quot;), &quot;Early (I-II)&quot;, &quot;Advanced (III-IV)&quot;),
     stage_group = factor(stage_group, levels = c(&quot;Early (I-II)&quot;, &quot;Advanced (III-IV)&quot;)),
     sex = factor(sex),
-    etiology = factor(etiology) 
+    etiology = factor(etiology)
   )
-fit_hcc_etiology &lt;- glm(
-  curative ~ age + sex + ps + tumor_size + stage_group + etiology,
-  data = df_hcc_model,
-  family = binomial(link = &quot;logit&quot;)
-)
-summary(fit_hcc_etiology)</code></pre>
-<pre><code>## 
-## Call:
-## glm(formula = curative ~ age + sex + ps + tumor_size + stage_group + 
-##     etiology, family = binomial(link = &quot;logit&quot;), data = df_hcc_model)
-## 
-## Coefficients:
-##                              Estimate Std. Error z value Pr(&gt;|z|)    
-## (Intercept)                   5.19315    1.68905   3.075  0.00211 ** 
-## age                          -0.05749    0.02315  -2.483  0.01302 *  
-## sexMale                      -0.48253    0.48376  -0.997  0.31854    
-## ps                           -0.81107    0.23227  -3.492  0.00048 ***
-## tumor_size                   -0.02988    0.01075  -2.780  0.00543 ** 
-## stage_groupAdvanced (III-IV) -3.21841    1.07000  -3.008  0.00263 ** 
-## etiologyHCV                  -0.18473    0.69682  -0.265  0.79093    
-## etiologyHH                    0.91588    0.79730   1.149  0.25067    
-## etiologyNAFLD                -0.39305    0.46049  -0.854  0.39335    
-## etiologyNo established CLD    0.28135    0.81057   0.347  0.72852    
-## etiologyOther                -2.11102    1.55933  -1.354  0.17580    
-## etiologyPBC/AIH              -1.40170    1.20789  -1.160  0.24586    
-## ---
-## Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1
-## 
-## (Dispersion parameter for binomial family taken to be 1)
-## 
-##     Null deviance: 269.97  on 298  degrees of freedom
-## Residual deviance: 177.92  on 287  degrees of freedom
-## AIC: 201.92
-## 
-## Number of Fisher Scoring iterations: 7</code></pre>
-<pre class="r"><code>exp(cbind(OR = coef(fit_hcc_etiology), confint(fit_hcc_etiology)))</code></pre>
-<pre><code>##                                        OR       2.5 %       97.5 %
-## (Intercept)                  180.03509413 7.550502278 6113.5705659
-## age                            0.94412943 0.900141122    0.9869746
-## sexMale                        0.61721851 0.239603745    1.6234327
-## ps                             0.44438260 0.273416255    0.6836456
-## tumor_size                     0.97056651 0.948338643    0.9893299
-## stage_groupAdvanced (III-IV)   0.04001877 0.002125291    0.2157503
-## etiologyHCV                    0.83132980 0.204087727    3.2402667
-## etiologyHH                     2.49898316 0.501399121   12.1940656
-## etiologyNAFLD                  0.67499542 0.271164049    1.6671517
-## etiologyNo established CLD     1.32491102 0.237868771    6.2285094
-## etiologyOther                  0.12111437 0.003408789    2.1328973
-## etiologyPBC/AIH                0.24617690 0.011362858    1.9848387</code></pre>
-<p>For ICC, exclude etiology as most of them are NA</p>
-<pre class="r"><code>df_icc_model = df |&gt;
-  filter(cancer_type == &quot;ICC&quot;, !is.na(treatment_intent)) |&gt;
-  drop_na(age, sex, ps, tumor_size, tnm_stage) |&gt;
+
+vars &lt;- c(&quot;period&quot;, &quot;age&quot;, &quot;sex&quot;, &quot;ps&quot;, &quot;tumor_size&quot;, &quot;stage_group&quot;, &quot;etiology&quot;)
+
+univariable_results &lt;- vars |&gt;
+  map_df(~ {
+    formula &lt;- as.formula(paste(&quot;curative ~&quot;, .x))
+    model &lt;- glm(formula, data = df_intent_model, family = binomial)
+    tidy(model, exponentiate = TRUE, conf.int = TRUE) |&gt;
+      filter(term != &quot;(Intercept)&quot;) |&gt;
+      mutate(variable = .x)
+  }) |&gt;
+  select(variable, term, estimate, conf.low, conf.high, p.value) |&gt;
+  rename(
+    Variable = variable,
+    Level = term,
+    OR = estimate,
+    CI_Lower = conf.low,
+    CI_Upper = conf.high,
+    P_Value = p.value
+  )
+
+knitr::kable(univariable_results, digits = 4)</code></pre>
+<table>
+<colgroup>
+<col width="16%" />
+<col width="39%" />
+<col width="9%" />
+<col width="12%" />
+<col width="12%" />
+<col width="10%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Variable</th>
+<th align="left">Level</th>
+<th align="right">OR</th>
+<th align="right">CI_Lower</th>
+<th align="right">CI_Upper</th>
+<th align="right">P_Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">period</td>
+<td align="left">periodPandemic</td>
+<td align="right">1.0969</td>
+<td align="right">0.5882</td>
+<td align="right">2.0161</td>
+<td align="right">0.7675</td>
+</tr>
+<tr class="even">
+<td align="left">age</td>
+<td align="left">age</td>
+<td align="right">0.9470</td>
+<td align="right">0.9195</td>
+<td align="right">0.9740</td>
+<td align="right">0.0002</td>
+</tr>
+<tr class="odd">
+<td align="left">sex</td>
+<td align="left">sexMale</td>
+<td align="right">0.7529</td>
+<td align="right">0.3810</td>
+<td align="right">1.5634</td>
+<td align="right">0.4274</td>
+</tr>
+<tr class="even">
+<td align="left">ps</td>
+<td align="left">ps</td>
+<td align="right">0.4262</td>
+<td align="right">0.2838</td>
+<td align="right">0.6123</td>
+<td align="right">0.0000</td>
+</tr>
+<tr class="odd">
+<td align="left">tumor_size</td>
+<td align="left">tumor_size</td>
+<td align="right">0.9547</td>
+<td align="right">0.9341</td>
+<td align="right">0.9720</td>
+<td align="right">0.0000</td>
+</tr>
+<tr class="even">
+<td align="left">stage_group</td>
+<td align="left">stage_groupAdvanced (III-IV)</td>
+<td align="right">0.0233</td>
+<td align="right">0.0013</td>
+<td align="right">0.1089</td>
+<td align="right">0.0002</td>
+</tr>
+<tr class="odd">
+<td align="left">etiology</td>
+<td align="left">etiologyHCV</td>
+<td align="right">1.3333</td>
+<td align="right">0.4312</td>
+<td align="right">3.7454</td>
+<td align="right">0.5965</td>
+</tr>
+<tr class="even">
+<td align="left">etiology</td>
+<td align="left">etiologyHH</td>
+<td align="right">1.3333</td>
+<td align="right">0.3385</td>
+<td align="right">4.4530</td>
+<td align="right">0.6540</td>
+</tr>
+<tr class="odd">
+<td align="left">etiology</td>
+<td align="left">etiologyNAFLD</td>
+<td align="right">0.4487</td>
+<td align="right">0.2099</td>
+<td align="right">0.9337</td>
+<td align="right">0.0340</td>
+</tr>
+<tr class="even">
+<td align="left">etiology</td>
+<td align="left">etiologyNo established CLD</td>
+<td align="right">0.2941</td>
+<td align="right">0.0662</td>
+<td align="right">0.9290</td>
+<td align="right">0.0604</td>
+</tr>
+<tr class="odd">
+<td align="left">etiology</td>
+<td align="left">etiologyOther</td>
+<td align="right">0.5556</td>
+<td align="right">0.0286</td>
+<td align="right">3.5095</td>
+<td align="right">0.5959</td>
+</tr>
+<tr class="even">
+<td align="left">etiology</td>
+<td align="left">etiologyPBC/AIH</td>
+<td align="right">0.6667</td>
+<td align="right">0.0975</td>
+<td align="right">2.7876</td>
+<td align="right">0.6182</td>
+</tr>
+</tbody>
+</table>
+<p>According to the table above, older age was significantly associated
+with a lower likelihood of receiving curative treatment (p = 0.0002).
+Similarly, a poorer performance status (PS) significantly decreased the
+odds of curative intent (p &lt; 0.0001). Tumor size was a strong
+negative predictor: each 1-unit increase in size significantly reduced
+the odds of curative intent (OR = 0.955, p &lt; 0.0001). Patients with
+advanced stage (III-IV) had markedly lower odds of curative intent
+compared to those with early stage (I-II, reference).</p>
+<p>As for etiology, only NAFLD demonstrated a statistically significant
+association with a reduced likelihood of curative treatment intent (OR =
+0.449, 95% CI: 0.210–0.934, <em>p</em> = 0.034). Other etiologies did
+not show significant differences in single-variable screening.</p>
+</div>
+<div id="multi-variable-analysis" class="section level2">
+<h2>Multi-variable Analysis</h2>
+<p>Based on these findings (p &lt; 0.1), age, PS, tumor size, stage
+group, and etiology will be included in the subsequent multivariable
+logistic regression model to identify independent predictors.</p>
+<table style="width:100%;">
+<colgroup>
+<col width="31%" />
+<col width="31%" />
+<col width="7%" />
+<col width="9%" />
+<col width="9%" />
+<col width="8%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Variable</th>
+<th align="left">Level</th>
+<th align="right">OR</th>
+<th align="right">CI_Lower</th>
+<th align="right">CI_Upper</th>
+<th align="right">P_Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">age</td>
+<td align="left">age</td>
+<td align="right">0.9408</td>
+<td align="right">0.8975</td>
+<td align="right">0.9826</td>
+<td align="right">0.0074</td>
+</tr>
+<tr class="even">
+<td align="left">ps</td>
+<td align="left">ps</td>
+<td align="right">0.4809</td>
+<td align="right">0.3024</td>
+<td align="right">0.7282</td>
+<td align="right">0.0010</td>
+</tr>
+<tr class="odd">
+<td align="left">tumor_size</td>
+<td align="left">tumor_size</td>
+<td align="right">0.9719</td>
+<td align="right">0.9498</td>
+<td align="right">0.9903</td>
+<td align="right">0.0073</td>
+</tr>
+<tr class="even">
+<td align="left">stage_groupAdvanced (III-IV)</td>
+<td align="left">stage_groupAdvanced (III-IV)</td>
+<td align="right">0.0369</td>
+<td align="right">0.0020</td>
+<td align="right">0.1977</td>
+<td align="right">0.0020</td>
+</tr>
+<tr class="odd">
+<td align="left">etiologyHCV</td>
+<td align="left">etiologyHCV</td>
+<td align="right">0.8330</td>
+<td align="right">0.2084</td>
+<td align="right">3.1838</td>
+<td align="right">0.7903</td>
+</tr>
+<tr class="even">
+<td align="left">etiologyHH</td>
+<td align="left">etiologyHH</td>
+<td align="right">2.3134</td>
+<td align="right">0.4724</td>
+<td align="right">11.0505</td>
+<td align="right">0.2865</td>
+</tr>
+<tr class="odd">
+<td align="left">etiologyNAFLD</td>
+<td align="left">etiologyNAFLD</td>
+<td align="right">0.6878</td>
+<td align="right">0.2777</td>
+<td align="right">1.6932</td>
+<td align="right">0.4144</td>
+</tr>
+<tr class="even">
+<td align="left">etiologyNo established CLD</td>
+<td align="left">etiologyNo established CLD</td>
+<td align="right">1.2683</td>
+<td align="right">0.2289</td>
+<td align="right">5.9207</td>
+<td align="right">0.7684</td>
+</tr>
+<tr class="odd">
+<td align="left">etiologyOther</td>
+<td align="left">etiologyOther</td>
+<td align="right">0.1063</td>
+<td align="right">0.0030</td>
+<td align="right">1.8625</td>
+<td align="right">0.1517</td>
+</tr>
+<tr class="even">
+<td align="left">etiologyPBC/AIH</td>
+<td align="left">etiologyPBC/AIH</td>
+<td align="right">0.7657</td>
+<td align="right">0.1001</td>
+<td align="right">3.9585</td>
+<td align="right">0.7664</td>
+</tr>
+</tbody>
+</table>
+<p>After adjusting for potential confounders, the multivariable logistic
+regression model identified several independent predictors of curative
+treatment intent. Advanced TNM stage (III-IV) was associated with a
+dramatically lower odds of curative intent compared to early stage
+(I-II). Similarly, larger tumor size, older age and worse performance
+status (PS) were all associated with a decreased likelihood of receiving
+curative treatment.</p>
+<p>Although NAFLD showed a significant association in the univariable
+analysis, this effect was attenuated and lost statistical significance
+after adjustment. This suggests that the apparent impact of etiology on
+treatment intent was largely confounded by baseline factors such as age,
+tumor size, and TNM stage.</p>
+</div>
+</div>
+<div id="time-to-treatment-regression-analysis" class="section level1">
+<h1>Time-to-Treatment Regression Analysis</h1>
+<p>To evaluate how pandemic period, treatment intent, cancer type, and
+age were associated with treatment intervals, we analyzed three
+sequential stages of care:</p>
+<ul>
+<li>Time from diagnosis to first treatment (<code>time_dx_to_tx</code>,
+<code>n = 153</code>)</li>
+<li>Time from multidisciplinary meeting (MDM) to first treatment
+(<code>time_mdt_to_tx</code>, <code>n = 158</code>)</li>
+<li>Time from decision to treat to first treatment
+(<code>time_decision_to_tx</code>, <code>n = 103</code>)</li>
+</ul>
+<p>Analyses were restricted to patients with non-negative recorded
+intervals, complete covariates, and active treatment intent
+(<code>Curative</code> or <code>Non-curative</code>; negative entries
+were excluded). Age was treated as a continuous variable (scaled per
+10-year increase) in all multivariable models. For each interval, we
+fitted two complementary regression models:</p>
+<ul>
+<li>Log-linear ordinary least squares model: Fitted on <span
+class="math inline">\(\log(y + 0.1)\)</span>, with regression
+coefficients converted into percentage changes via <span
+class="math inline">\(100 \times (\exp(\beta) - 1)\)</span>.</li>
+<li>Gamma generalized linear model: Fitted on <span
+class="math inline">\(y + 0.1\)</span> using a Gamma distribution and
+log link to directly model right-skewed positive intervals and estimate
+multiplicative effects (<span
+class="math inline">\(\exp(\beta)\)</span>).</li>
+</ul>
+<p>For both model families, 95% percentile bootstrap confidence
+intervals were generated from 2,000 resamples alongside conventional
+model <span class="math inline">\(p\)</span>-values.</p>
+<div id="log-linear-ordinary-least-squares-model"
+class="section level2">
+<h2>Log-linear ordinary least squares model</h2>
+<pre class="r"><code>m_log_dx  &lt;- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_dx)
+m_log_mdt &lt;- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_mdt)
+m_log_dec &lt;- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_dec)
+
+#time_dx_to_tx Bootstrap
+set.seed(1)
+boot_lm_dx &lt;- dat_dx |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
   mutate(
-    curative = ifelse(treatment_intent == &quot;Curative&quot;, 1, 0),
-    stage_group = ifelse(tnm_stage %in% c(&quot;I&quot;, &quot;II&quot;), &quot;Early (I-II)&quot;, &quot;Advanced (III-IV)&quot;),
-    stage_group = factor(stage_group, levels = c(&quot;Early (I-II)&quot;, &quot;Advanced (III-IV)&quot;)),
-    sex = factor(sex)
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = &quot;drop&quot;
   )
-fit_icc_etiology &lt;- glm(
-  curative ~ age + sex + ps + tumor_size + stage_group,
-  data = df_icc_model,
-  family = binomial(link = &quot;logit&quot;)
+
+#time_mdt_to_tx Bootstrap
+set.seed(2)
+boot_lm_mdt &lt;- dat_mdt |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
+  mutate(
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = &quot;drop&quot;
+  )
+
+#time_decision_to_tx Bootstrap
+set.seed(3)
+boot_lm_dec &lt;- dat_dec |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
+  mutate(
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = &quot;drop&quot;
+  )
+
+final_table_lm &lt;- bind_rows(
+  broom::tidy(m_log_dx) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_dx_to_tx&quot;, N = nrow(dat_dx), pct_change = (exp(estimate) - 1) * 100) |&gt;
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |&gt;
+    left_join(boot_lm_dx, by = &quot;term&quot;),
+  broom::tidy(m_log_mdt) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_mdt_to_tx&quot;, N = nrow(dat_mdt), pct_change = (exp(estimate) - 1) * 100) |&gt;
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |&gt;
+    left_join(boot_lm_mdt, by = &quot;term&quot;),
+  broom::tidy(m_log_dec) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_decision_to_tx&quot;, N = nrow(dat_dec), pct_change = (exp(estimate) - 1) * 100) |&gt;
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |&gt;
+    left_join(boot_lm_dec, by = &quot;term&quot;)
 )
-summary(fit_icc_etiology)</code></pre>
-<pre><code>## 
-## Call:
-## glm(formula = curative ~ age + sex + ps + tumor_size + stage_group, 
-##     family = binomial(link = &quot;logit&quot;), data = df_icc_model)
-## 
-## Coefficients:
-##                              Estimate Std. Error z value Pr(&gt;|z|)  
-## (Intercept)                   5.81971    2.44654   2.379   0.0174 *
-## age                          -0.05627    0.03296  -1.707   0.0878 .
-## sexMale                      -0.42275    0.84939  -0.498   0.6187  
-## ps                           -0.93629    0.58295  -1.606   0.1082  
-## tumor_size                   -0.02933    0.01582  -1.854   0.0638 .
-## stage_groupAdvanced (III-IV) -1.99032    0.81865  -2.431   0.0150 *
-## ---
-## Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1
-## 
-## (Dispersion parameter for binomial family taken to be 1)
-## 
-##     Null deviance: 83.550  on 96  degrees of freedom
-## Residual deviance: 57.648  on 91  degrees of freedom
-## AIC: 69.648
-## 
-## Number of Fisher Scoring iterations: 6</code></pre>
-<pre class="r"><code>exp(cbind(OR = coef(fit_icc_etiology), confint(fit_icc_etiology)))</code></pre>
-<pre><code>##                                       OR      2.5 %       97.5 %
-## (Intercept)                  336.8737309 3.76361564 6.705263e+04
-## age                            0.9452825 0.88260941 1.006249e+00
-## sexMale                        0.6552445 0.11674261 3.554293e+00
-## ps                             0.3920807 0.10983169 1.115715e+00
-## tumor_size                     0.9710919 0.93642407 9.973109e-01
-## stage_groupAdvanced (III-IV)   0.1366522 0.02410532 6.437250e-01</code></pre>
-<p><em>TODO: logistic regression with period as the main
-exposure.</em></p>
+
+final_table_lm |&gt;
+  kable(digits = 3, caption = &quot;Table 1. Log-OLS Regression Results with 2,000-Resample Bootstrap CI&quot;)</code></pre>
+<table style="width:100%;">
+<caption>Table 1. Log-OLS Regression Results with 2,000-Resample
+Bootstrap CI</caption>
+<colgroup>
+<col width="19%" />
+<col width="3%" />
+<col width="24%" />
+<col width="8%" />
+<col width="10%" />
+<col width="7%" />
+<col width="7%" />
+<col width="7%" />
+<col width="8%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Outcome</th>
+<th align="right">N</th>
+<th align="left">term</th>
+<th align="right">beta_log</th>
+<th align="right">pct_change</th>
+<th align="right">p_value</th>
+<th align="right">boot_se</th>
+<th align="right">pct_low</th>
+<th align="right">pct_high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">periodPandemic</td>
+<td align="right">0.034</td>
+<td align="right">3.500</td>
+<td align="right">0.847</td>
+<td align="right">0.165</td>
+<td align="right">-24.016</td>
+<td align="right">43.871</td>
+</tr>
+<tr class="even">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">-0.545</td>
+<td align="right">-42.032</td>
+<td align="right">0.002</td>
+<td align="right">0.190</td>
+<td align="right">-60.205</td>
+<td align="right">-16.384</td>
+</tr>
+<tr class="odd">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">0.221</td>
+<td align="right">24.787</td>
+<td align="right">0.225</td>
+<td align="right">0.202</td>
+<td align="right">-16.003</td>
+<td align="right">86.955</td>
+</tr>
+<tr class="even">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">age_10yr</td>
+<td align="right">-0.059</td>
+<td align="right">-5.746</td>
+<td align="right">0.489</td>
+<td align="right">0.081</td>
+<td align="right">-19.581</td>
+<td align="right">10.905</td>
+</tr>
+<tr class="odd">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">periodPandemic</td>
+<td align="right">-0.311</td>
+<td align="right">-26.708</td>
+<td align="right">0.006</td>
+<td align="right">0.108</td>
+<td align="right">-41.018</td>
+<td align="right">-9.440</td>
+</tr>
+<tr class="even">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">0.025</td>
+<td align="right">2.543</td>
+<td align="right">0.821</td>
+<td align="right">0.111</td>
+<td align="right">-17.679</td>
+<td align="right">26.718</td>
+</tr>
+<tr class="odd">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">-0.298</td>
+<td align="right">-25.750</td>
+<td align="right">0.018</td>
+<td align="right">0.139</td>
+<td align="right">-43.254</td>
+<td align="right">-3.437</td>
+</tr>
+<tr class="even">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">age_10yr</td>
+<td align="right">0.023</td>
+<td align="right">2.314</td>
+<td align="right">0.674</td>
+<td align="right">0.053</td>
+<td align="right">-8.321</td>
+<td align="right">13.089</td>
+</tr>
+<tr class="odd">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">periodPandemic</td>
+<td align="right">-0.096</td>
+<td align="right">-9.153</td>
+<td align="right">0.489</td>
+<td align="right">0.148</td>
+<td align="right">-31.807</td>
+<td align="right">21.707</td>
+</tr>
+<tr class="even">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">0.068</td>
+<td align="right">6.991</td>
+<td align="right">0.627</td>
+<td align="right">0.138</td>
+<td align="right">-18.211</td>
+<td align="right">39.999</td>
+</tr>
+<tr class="odd">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">0.292</td>
+<td align="right">33.913</td>
+<td align="right">0.047</td>
+<td align="right">0.162</td>
+<td align="right">-3.655</td>
+<td align="right">83.062</td>
+</tr>
+<tr class="even">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">age_10yr</td>
+<td align="right">-0.070</td>
+<td align="right">-6.752</td>
+<td align="right">0.284</td>
+<td align="right">0.066</td>
+<td align="right">-18.360</td>
+<td align="right">5.579</td>
+</tr>
+</tbody>
+</table>
+<p><em>Diagnosis to First Treatment (time_dx_to_tx, n = 153)</em>
+Treatment intent was a strong significant predictor: patients receiving
+curative intent treatment experienced a 42.0% shorter time to treatment
+compared to those with non-curative intent (95% CI: -60.2% to -16.4%;
+<em>p</em> = 0.002). None of pandemic periods, cancer type nor age
+demonstrated a significant association with this interval in the
+multivariable model.</p>
+<p><em>MDM to First Treatment (time_mdt_to_tx, n = 158)</em> For the
+interval between the multidisciplinary meeting (MDM) and first
+treatment, the pandemic period was associated with a significant 26.7%
+reduction in time compared to the pre-pandemic period (95% CI: -41.0% to
+-9.4%; <em>p</em> = 0.006). Additionally, having an intrahepatic
+cholangiocarcinoma (ICC) diagnosis was associated with a significant
+25.8% decrease in time compared to HCC (95% CI: -43.3% to -3.4%;
+<em>p</em> = 0.018). Treatment intent and age were not significantly
+associated with the MDM-to-treatment interval.</p>
+<p><em>Decision to Treat to First Treatment (time_decision_to_tx, n =
+103)</em> Time from the decision to treat to the actual treatment did
+not differ significantly by pandemic period or treatment intent. Cancer
+type emerged as a significant factor: patients with ICC experienced a
+33.9% longer interval from decision to treat compared to HCC patients
+(95% CI: 0.9% to 83.1%; <em>p</em> = 0.047). Age was not significantly
+associated with this stage of the care pathway (<em>p</em> = 0.284).</p>
 </div>
-<div id="time-to-treatment" class="section level2">
-<h2>Time to Treatment</h2>
-<p><em>TODO: linear model for (log) time to treatment.</em></p>
+<div id="gamma-generalized-linear-model" class="section level2">
+<h2>Gamma generalized linear model</h2>
+<pre class="r"><code>m_gamma_dx  &lt;- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_dx, family = Gamma(link = &quot;log&quot;))
+m_gamma_mdt &lt;- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_mdt, family = Gamma(link = &quot;log&quot;))
+m_gamma_dec &lt;- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_dec, family = Gamma(link = &quot;log&quot;))
+
+#time_dx_to_tx Bootstrap
+set.seed(2026)
+boot_glm_dx &lt;- dat_dx |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = &quot;log&quot;))),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = &quot;drop&quot;
+  )
+
+#time_mdt_to_tx Bootstrap
+set.seed(2027)
+boot_glm_mdt &lt;- dat_mdt |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = &quot;log&quot;))),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = &quot;drop&quot;
+  )
+
+#time_decision_to_tx Bootstrap
+set.seed(2028)
+boot_glm_dec &lt;- dat_dec |&gt;
+  modelr::bootstrap(n = 2000) |&gt;
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = &quot;log&quot;))),
+    results = map(models, broom::tidy)
+  ) |&gt;
+  select(.id, results) |&gt;
+  unnest(results) |&gt;
+  filter(term != &quot;(Intercept)&quot;) |&gt;
+  group_by(term) |&gt;
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = &quot;drop&quot;
+  )
+
+final_table_glm &lt;- bind_rows(
+  broom::tidy(m_gamma_dx) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_dx_to_tx&quot;, N = nrow(dat_dx), multiplier = exp(estimate)) |&gt;
+    select(Outcome, N, term, multiplier, p_value = p.value) |&gt;
+    left_join(boot_glm_dx, by = &quot;term&quot;),
+  broom::tidy(m_gamma_mdt) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_mdt_to_tx&quot;, N = nrow(dat_mdt), multiplier = exp(estimate)) |&gt;
+    select(Outcome, N, term, multiplier, p_value = p.value) |&gt;
+    left_join(boot_glm_mdt, by = &quot;term&quot;),
+  broom::tidy(m_gamma_dec) |&gt;
+    filter(term != &quot;(Intercept)&quot;) |&gt;
+    mutate(Outcome = &quot;time_decision_to_tx&quot;, N = nrow(dat_dec), multiplier = exp(estimate)) |&gt;
+    select(Outcome, N, term, multiplier, p_value = p.value) |&gt;
+    left_join(boot_glm_dec, by = &quot;term&quot;)
+)
+
+final_table_glm |&gt;
+  kable(digits = 3, caption = &quot;Table 2. Gamma-log GLM Results with 2,000-Resample Bootstrap CI&quot;)</code></pre>
+<table>
+<caption>Table 2. Gamma-log GLM Results with 2,000-Resample Bootstrap
+CI</caption>
+<colgroup>
+<col width="21%" />
+<col width="4%" />
+<col width="26%" />
+<col width="11%" />
+<col width="8%" />
+<col width="8%" />
+<col width="9%" />
+<col width="10%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Outcome</th>
+<th align="right">N</th>
+<th align="left">term</th>
+<th align="right">multiplier</th>
+<th align="right">p_value</th>
+<th align="right">boot_se</th>
+<th align="right">mult_low</th>
+<th align="right">mult_high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">periodPandemic</td>
+<td align="right">0.806</td>
+<td align="right">0.149</td>
+<td align="right">0.139</td>
+<td align="right">0.623</td>
+<td align="right">1.067</td>
+</tr>
+<tr class="even">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">0.804</td>
+<td align="right">0.140</td>
+<td align="right">0.149</td>
+<td align="right">0.585</td>
+<td align="right">1.048</td>
+</tr>
+<tr class="odd">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">1.099</td>
+<td align="right">0.538</td>
+<td align="right">0.148</td>
+<td align="right">0.824</td>
+<td align="right">1.478</td>
+</tr>
+<tr class="even">
+<td align="left">time_dx_to_tx</td>
+<td align="right">153</td>
+<td align="left">age_10yr</td>
+<td align="right">0.931</td>
+<td align="right">0.315</td>
+<td align="right">0.076</td>
+<td align="right">0.812</td>
+<td align="right">1.090</td>
+</tr>
+<tr class="odd">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">periodPandemic</td>
+<td align="right">0.707</td>
+<td align="right">0.014</td>
+<td align="right">0.134</td>
+<td align="right">0.548</td>
+<td align="right">0.922</td>
+</tr>
+<tr class="even">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">1.004</td>
+<td align="right">0.979</td>
+<td align="right">0.141</td>
+<td align="right">0.774</td>
+<td align="right">1.318</td>
+</tr>
+<tr class="odd">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">0.813</td>
+<td align="right">0.190</td>
+<td align="right">0.172</td>
+<td align="right">0.587</td>
+<td align="right">1.134</td>
+</tr>
+<tr class="even">
+<td align="left">time_mdt_to_tx</td>
+<td align="right">158</td>
+<td align="left">age_10yr</td>
+<td align="right">1.002</td>
+<td align="right">0.972</td>
+<td align="right">0.071</td>
+<td align="right">0.877</td>
+<td align="right">1.148</td>
+</tr>
+<tr class="odd">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">periodPandemic</td>
+<td align="right">0.884</td>
+<td align="right">0.454</td>
+<td align="right">0.163</td>
+<td align="right">0.647</td>
+<td align="right">1.226</td>
+</tr>
+<tr class="even">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">treatment_intentCurative</td>
+<td align="right">1.074</td>
+<td align="right">0.665</td>
+<td align="right">0.153</td>
+<td align="right">0.801</td>
+<td align="right">1.425</td>
+</tr>
+<tr class="odd">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">cancer_typeICC</td>
+<td align="right">1.515</td>
+<td align="right">0.018</td>
+<td align="right">0.185</td>
+<td align="right">1.046</td>
+<td align="right">2.151</td>
+</tr>
+<tr class="even">
+<td align="left">time_decision_to_tx</td>
+<td align="right">103</td>
+<td align="left">age_10yr</td>
+<td align="right">0.924</td>
+<td align="right">0.310</td>
+<td align="right">0.076</td>
+<td align="right">0.801</td>
+<td align="right">1.067</td>
+</tr>
+</tbody>
+</table>
+<p><em>Diagnosis to First Treatment (time_dx_to_tx, n = 153)</em> In the
+Gamma model, there were no statistically significant associations
+between any of the covariates and the interval from diagnosis to
+treatment.</p>
+<p><em>MDM to First Treatment (time_mdt_to_tx, n = 158)</em> For the
+interval between the multidisciplinary meeting (MDM) and first
+treatment, the pandemic period was associated with a statistically
+significant 29.3% reduction in time compared to the pre-pandemic period
+(multiplier = 0.707; 95% CI: 0.548 to 0.922; <em>p</em> = 0.014), which
+is similar with log-linear results. No other covariates were
+statistically significant.</p>
+<p><em>Decision to Treat to First Treatment (time_decision_to_tx, n =
+103)</em> For the interval from decision to treat to actual treatment,
+cancer type was a statistically significant predictor. Patients with ICC
+experienced a 51.5% longer interval compared to those with HCC
+(multiplier = 1.515; 95% CI: 1.046 to 2.151; <em>p</em> = 0.018). No
+other covariates were statistically significant.</p>
+<div id="model-comparison" class="section level3">
+<h3>Model Comparison</h3>
+<p>Both models consistently and significantly demonstrated that the
+pandemic period was associated with a shorter interval from the
+multidisciplinary meeting (MDM) to first treatment. This suggests that
+the MDM-to-treatment pathway was notably expedited during the pandemic.
+They all identified a significant disparity based on cancer type at the
+final stage of care. Compared to HCC patients, those with ICC
+experienced a significantly longer interval from the decision to treat
+to the actual treatment. And in both models, age (per 10-year increase)
+was not significantly associated with any of the three treatment
+intervals.</p>
+<p>The most divergence occurred in the diagnosis-to-treatment interval.
+The Log-OLS model found that curative intent was associated with a
+statistically significant 42.0% reduction in time compared to
+non-curative intent (<em>p</em> = 0.002). However, in the Gamma GLM,
+this effect was not statistically significant (<em>p</em> = 0.140),
+though the direction remained consistent (multiplier = 0.804).</p>
 </div>
-<div id="model-comparison" class="section level2">
-<h2>Model Comparison</h2>
-<p><em>TODO: cross validation.</em></p>
 </div>
-<div id="bootstrap-confidence-intervals" class="section level2">
-<h2>Bootstrap Confidence Intervals</h2>
-<p><em>TODO: bootstrapping for key estimates.</em></p>
 </div>
 
 

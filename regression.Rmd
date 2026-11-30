@@ -6,70 +6,341 @@ title: "Regression Analysis"
 library(tidyverse)
 library(nnet)
 library(modelr)
+library(broom)
+library(purrr)
+library(knitr)
 knitr::opts_chunk$set(message = FALSE, warning = FALSE)
 ```
 
-```{r load}
+```{r load, include=FALSE}
 df = read_csv("data/liver_clean.csv")
 ```
 
-## Treatment Type
+# How Baseline Characters Influence Patients' Treatment Intent
+## Single-variable Analysis
 
-For HCC, how baseline characters influence patients' treatment intent
+To identify potential predictors of curative treatment intent, we first conducted single-variable logistic regression analyses for each baseline characteristic (period, age, sex, PS, tumor size, stage group, and etiology). TNM stages are grouped as Early (I-II) vs. Advanced (III-IV). Variables that demonstrated a statistical significance of `p<0.1` in the single-variable analysis were subsequently included in the multivariable logistic regression model to calculate adjusted odds ratios (ORs).
+
+In the regression models, categorical variables were compared against the following reference groups: Female for sex, Early stage (I-II) for TNM stage, Pre-pandemic for period and ARLD for etiology. Age and tumor size were modeled as continuous variables, while PS was modeled as an ordinal variable.
+
 ```{r}
-
-df_hcc_model = df |>
-  filter(cancer_type == "HCC", !is.na(treatment_intent)) |>
+df_intent_model <- df |>
+  filter(!is.na(treatment_intent), !is.na(period)) |>
   drop_na(age, sex, ps, tumor_size, tnm_stage, etiology) |>
   mutate(
     curative = ifelse(treatment_intent == "Curative", 1, 0),
+    period = factor(period, levels = c("Pre-pandemic", "Pandemic")),
     stage_group = ifelse(tnm_stage %in% c("I", "II"), "Early (I-II)", "Advanced (III-IV)"),
     stage_group = factor(stage_group, levels = c("Early (I-II)", "Advanced (III-IV)")),
     sex = factor(sex),
-    etiology = factor(etiology) 
+    etiology = factor(etiology)
   )
-fit_hcc_etiology <- glm(
-  curative ~ age + sex + ps + tumor_size + stage_group + etiology,
-  data = df_hcc_model,
-  family = binomial(link = "logit")
-)
-summary(fit_hcc_etiology)
-exp(cbind(OR = coef(fit_hcc_etiology), confint(fit_hcc_etiology)))
+
+vars <- c("period", "age", "sex", "ps", "tumor_size", "stage_group", "etiology")
+
+univariable_results <- vars |>
+  map_df(~ {
+    formula <- as.formula(paste("curative ~", .x))
+    model <- glm(formula, data = df_intent_model, family = binomial)
+    tidy(model, exponentiate = TRUE, conf.int = TRUE) |>
+      filter(term != "(Intercept)") |>
+      mutate(variable = .x)
+  }) |>
+  select(variable, term, estimate, conf.low, conf.high, p.value) |>
+  rename(
+    Variable = variable,
+    Level = term,
+    OR = estimate,
+    CI_Lower = conf.low,
+    CI_Upper = conf.high,
+    P_Value = p.value
+  )
+
+knitr::kable(univariable_results, digits = 4)
 ```
 
-For ICC, exclude etiology as most of them are NA
-```{r}
-df_icc_model = df |>
-  filter(cancer_type == "ICC", !is.na(treatment_intent)) |>
-  drop_na(age, sex, ps, tumor_size, tnm_stage) |>
+According to the table above, older age was significantly associated with a lower likelihood of receiving curative treatment (p = 0.0002). Similarly, a poorer performance status (PS) significantly decreased the odds of curative intent (p < 0.0001). Tumor size was a strong negative predictor: each 1-unit increase in size significantly reduced the odds of curative intent (OR = 0.955, p < 0.0001). Patients with advanced stage (III-IV) had markedly lower odds of curative intent compared to those with early stage (I-II, reference).
+
+As for etiology, only NAFLD demonstrated a statistically significant association with a reduced likelihood of curative treatment intent (OR = 0.449, 95% CI: 0.210–0.934, *p* = 0.034). Other etiologies did not show significant differences in single-variable screening.
+
+## Multi-variable Analysis
+
+Based on these findings (p < 0.1), age, PS, tumor size, stage group, and etiology will be included in the subsequent multivariable logistic regression model to identify independent predictors.
+
+```{r echo=FALSE}
+multi_results <- glm(
+  curative ~ age + ps + tumor_size + stage_group + etiology,
+  data = df_intent_model,
+  family = binomial(link = "logit")
+)|>
+  tidy(exponentiate = TRUE, conf.int = TRUE) |> 
+  filter(term != "(Intercept)") |> 
+  select(
+    Variable = term,
+    Level = term,
+    OR = estimate,
+    CI_Lower = conf.low,
+    CI_Upper = conf.high,
+    P_Value = p.value
+  )
+knitr::kable(multi_results, digits = 4)
+```
+
+After adjusting for potential confounders, the multivariable logistic regression model identified several independent predictors of curative treatment intent. Advanced TNM stage (III-IV) was associated with a dramatically lower odds of curative intent compared to early stage (I-II). Similarly, larger tumor size, older age and worse performance status (PS) were all associated with a decreased likelihood of receiving curative treatment.
+
+Although NAFLD showed a significant association in the univariable analysis, this effect was attenuated and lost statistical significance after adjustment. This suggests that the apparent impact of etiology on treatment intent was largely confounded by baseline factors such as age, tumor size, and TNM stage.
+
+# Time-to-Treatment Regression Analysis
+
+To evaluate how pandemic period, treatment intent, cancer type, and age were associated with treatment intervals, we analyzed three sequential stages of care:
+
+- Time from diagnosis to first treatment (`time_dx_to_tx`, `n = 153`)
+- Time from multidisciplinary meeting (MDM) to first treatment (`time_mdt_to_tx`, `n = 158`)
+- Time from decision to treat to first treatment (`time_decision_to_tx`, `n = 103`)
+
+Analyses were restricted to patients with non-negative recorded intervals, complete covariates, and active treatment intent (`Curative` or `Non-curative`; negative entries were excluded). Age was treated as a continuous variable (scaled per 10-year increase) in all multivariable models. For each interval, we fitted two complementary regression models:
+
+- Log-linear ordinary least squares model: Fitted on $\log(y + 0.1)$, with regression coefficients converted into percentage changes via $100 \times (\exp(\beta) - 1)$.
+- Gamma generalized linear model: Fitted on $y + 0.1$ using a Gamma distribution and log link to directly model right-skewed positive intervals and estimate multiplicative effects ($\exp(\beta)$).
+
+For both model families, 95% percentile bootstrap confidence intervals were generated from 2,000 resamples alongside conventional model $p$-values.
+```{r subdataset created, include=FALSE}
+dat_dx <- df |>
+  filter(!is.na(time_dx_to_tx), time_dx_to_tx >= 0) |>
+  filter(treatment_intent %in% c("Non-curative", "Curative")) |>
   mutate(
-    curative = ifelse(treatment_intent == "Curative", 1, 0),
-    stage_group = ifelse(tnm_stage %in% c("I", "II"), "Early (I-II)", "Advanced (III-IV)"),
-    stage_group = factor(stage_group, levels = c("Early (I-II)", "Advanced (III-IV)")),
-    sex = factor(sex)
+    y_pos = time_dx_to_tx + 0.1,
+    log_y = log(y_pos),
+    period = factor(period, levels = c("Pre-pandemic", "Pandemic")),
+    treatment_intent = factor(treatment_intent, levels = c("Non-curative", "Curative")),
+    cancer_type = factor(cancer_type, levels = c("HCC", "ICC")),
+    age_10yr = age / 10
+  ) |>
+  drop_na(y_pos, log_y, period, treatment_intent, cancer_type, age_10yr)
+
+dat_mdt <- df |>
+  filter(!is.na(time_mdt_to_tx), time_mdt_to_tx >= 0) |>
+  filter(treatment_intent %in% c("Non-curative", "Curative")) |>
+  mutate(
+    y_pos = time_mdt_to_tx + 0.1,
+    log_y = log(y_pos),
+    period = factor(period, levels = c("Pre-pandemic", "Pandemic")),
+    treatment_intent = factor(treatment_intent, levels = c("Non-curative", "Curative")),
+    cancer_type = factor(cancer_type, levels = c("HCC", "ICC")),
+    age_10yr = age / 10
+  ) |>
+  drop_na(y_pos, log_y, period, treatment_intent, cancer_type, age_10yr)
+
+dat_dec <- df |>
+  filter(!is.na(time_decision_to_tx), time_decision_to_tx >= 0) |>
+  filter(treatment_intent %in% c("Non-curative", "Curative")) |>
+  mutate(
+    y_pos = time_decision_to_tx + 0.1,
+    log_y = log(y_pos),
+    period = factor(period, levels = c("Pre-pandemic", "Pandemic")),
+    treatment_intent = factor(treatment_intent, levels = c("Non-curative", "Curative")),
+    cancer_type = factor(cancer_type, levels = c("HCC", "ICC")),
+    age_10yr = age / 10
+  ) |>
+  drop_na(y_pos, log_y, period, treatment_intent, cancer_type, age_10yr)
+```
+
+## Log-linear ordinary least squares model
+```{r loglinear ols}
+m_log_dx  <- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_dx)
+m_log_mdt <- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_mdt)
+m_log_dec <- lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = dat_dec)
+
+#time_dx_to_tx Bootstrap
+set.seed(1)
+boot_lm_dx <- dat_dx |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = "drop"
   )
-fit_icc_etiology <- glm(
-  curative ~ age + sex + ps + tumor_size + stage_group,
-  data = df_icc_model,
-  family = binomial(link = "logit")
+
+#time_mdt_to_tx Bootstrap
+set.seed(2)
+boot_lm_mdt <- dat_mdt |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = "drop"
+  )
+
+#time_decision_to_tx Bootstrap
+set.seed(3)
+boot_lm_dec <- dat_dec |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) lm(log_y ~ period + treatment_intent + cancer_type + age_10yr, data = d)),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se  = sd(estimate),
+    pct_low  = (exp(quantile(estimate, 0.025)) - 1) * 100,
+    pct_high = (exp(quantile(estimate, 0.975)) - 1) * 100,
+    .groups = "drop"
+  )
+
+final_table_lm <- bind_rows(
+  broom::tidy(m_log_dx) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_dx_to_tx", N = nrow(dat_dx), pct_change = (exp(estimate) - 1) * 100) |>
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |>
+    left_join(boot_lm_dx, by = "term"),
+  broom::tidy(m_log_mdt) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_mdt_to_tx", N = nrow(dat_mdt), pct_change = (exp(estimate) - 1) * 100) |>
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |>
+    left_join(boot_lm_mdt, by = "term"),
+  broom::tidy(m_log_dec) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_decision_to_tx", N = nrow(dat_dec), pct_change = (exp(estimate) - 1) * 100) |>
+    select(Outcome, N, term, beta_log = estimate, pct_change, p_value = p.value) |>
+    left_join(boot_lm_dec, by = "term")
 )
-summary(fit_icc_etiology)
-exp(cbind(OR = coef(fit_icc_etiology), confint(fit_icc_etiology)))
+
+final_table_lm |>
+  kable(digits = 3, caption = "Table 1. Log-OLS Regression Results with 2,000-Resample Bootstrap CI")
 ```
 
-*TODO: logistic regression with period as the main exposure.*
+*Diagnosis to First Treatment (time_dx_to_tx, n = 153)*
+Treatment intent was a strong significant predictor: patients receiving curative intent treatment experienced a 42.0% shorter time to treatment compared to those with non-curative intent (95% CI: -60.2% to -16.4%; *p* = 0.002). None of pandemic periods, cancer type nor age demonstrated a significant association with this interval in the multivariable model.
 
-## Time to Treatment
-```{r}
+*MDM to First Treatment (time_mdt_to_tx, n = 158)*
+For the interval between the multidisciplinary meeting (MDM) and first treatment, the pandemic period was associated with a significant 26.7% reduction in time compared to the pre-pandemic period (95% CI: -41.0% to -9.4%; *p* = 0.006). Additionally, having an intrahepatic cholangiocarcinoma (ICC) diagnosis was associated with a significant 25.8% decrease in time compared to HCC (95% CI: -43.3% to -3.4%; *p* = 0.018). Treatment intent and age were not significantly associated with the MDM-to-treatment interval.
 
+*Decision to Treat to First Treatment (time_decision_to_tx, n = 103)*
+Time from the decision to treat to the actual treatment did not differ significantly by pandemic period or treatment intent. Cancer type emerged as a significant factor: patients with ICC experienced a 33.9% longer interval from decision to treat compared to HCC patients (95% CI: 0.9% to 83.1%; *p* = 0.047). Age was not significantly associated with this stage of the care pathway (*p* = 0.284).
+
+## Gamma generalized linear model
+```{r gamma glm}
+m_gamma_dx  <- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_dx, family = Gamma(link = "log"))
+m_gamma_mdt <- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_mdt, family = Gamma(link = "log"))
+m_gamma_dec <- glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                   data = dat_dec, family = Gamma(link = "log"))
+
+#time_dx_to_tx Bootstrap
+set.seed(2026)
+boot_glm_dx <- dat_dx |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = "log"))),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = "drop"
+  )
+
+#time_mdt_to_tx Bootstrap
+set.seed(2027)
+boot_glm_mdt <- dat_mdt |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = "log"))),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = "drop"
+  )
+
+#time_decision_to_tx Bootstrap
+set.seed(2028)
+boot_glm_dec <- dat_dec |>
+  modelr::bootstrap(n = 2000) |>
+  mutate(
+    models = map(strap, \(d) glm(y_pos ~ period + treatment_intent + cancer_type + age_10yr,
+                                data = d, family = Gamma(link = "log"))),
+    results = map(models, broom::tidy)
+  ) |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term != "(Intercept)") |>
+  group_by(term) |>
+  summarize(
+    boot_se   = sd(estimate),
+    mult_low  = exp(quantile(estimate, 0.025)),
+    mult_high = exp(quantile(estimate, 0.975)),
+    .groups = "drop"
+  )
+
+final_table_glm <- bind_rows(
+  broom::tidy(m_gamma_dx) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_dx_to_tx", N = nrow(dat_dx), multiplier = exp(estimate)) |>
+    select(Outcome, N, term, multiplier, p_value = p.value) |>
+    left_join(boot_glm_dx, by = "term"),
+  broom::tidy(m_gamma_mdt) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_mdt_to_tx", N = nrow(dat_mdt), multiplier = exp(estimate)) |>
+    select(Outcome, N, term, multiplier, p_value = p.value) |>
+    left_join(boot_glm_mdt, by = "term"),
+  broom::tidy(m_gamma_dec) |>
+    filter(term != "(Intercept)") |>
+    mutate(Outcome = "time_decision_to_tx", N = nrow(dat_dec), multiplier = exp(estimate)) |>
+    select(Outcome, N, term, multiplier, p_value = p.value) |>
+    left_join(boot_glm_dec, by = "term")
+)
+
+final_table_glm |>
+  kable(digits = 3, caption = "Table 2. Gamma-log GLM Results with 2,000-Resample Bootstrap CI")
 ```
 
-*TODO: linear model for (log) time to treatment.*
+*Diagnosis to First Treatment (time_dx_to_tx, n = 153)*
+In the Gamma model, there were no statistically significant associations between any of the covariates and the interval from diagnosis to treatment. 
 
-## Model Comparison
+*MDM to First Treatment (time_mdt_to_tx, n = 158)*
+For the interval between the multidisciplinary meeting (MDM) and first treatment, the pandemic period was associated with a statistically significant 29.3% reduction in time compared to the pre-pandemic period (multiplier = 0.707; 95% CI: 0.548 to 0.922; *p* = 0.014), which is similar with log-linear results. No other covariates were statistically significant.
 
-*TODO: cross validation.*
+*Decision to Treat to First Treatment (time_decision_to_tx, n = 103)*
+For the interval from decision to treat to actual treatment, cancer type was a statistically significant predictor. Patients with ICC experienced a 51.5% longer interval compared to those with HCC (multiplier = 1.515; 95% CI: 1.046 to 2.151; *p* = 0.018). No other covariates were statistically significant.
 
-## Bootstrap Confidence Intervals
+### Model Comparison
 
-*TODO: bootstrapping for key estimates.*
+Both models consistently and significantly demonstrated that the pandemic period was associated with a shorter interval from the multidisciplinary meeting (MDM) to first treatment. This suggests that the MDM-to-treatment pathway was notably expedited during the pandemic. They all identified a significant disparity based on cancer type at the final stage of care. Compared to HCC patients, those with ICC experienced a significantly longer interval from the decision to treat to the actual treatment. And in both models, age (per 10-year increase) was not significantly associated with any of the three treatment intervals.
+
+The most divergence occurred in the diagnosis-to-treatment interval. The Log-OLS model found that curative intent was associated with a statistically significant 42.0% reduction in time compared to non-curative intent (*p* = 0.002). However, in the Gamma GLM, this effect was not statistically significant (*p* = 0.140), though the direction remained consistent (multiplier = 0.804). 
