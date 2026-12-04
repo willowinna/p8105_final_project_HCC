@@ -5,9 +5,14 @@ output:
     toc: false
 ---
 
-Explore survival curves by period, cancer type, and stage.
+Use this app to explore survival and patient characteristics before and during the COVID-19 pandemic.
 
-<!-- TODO: after deploying to shinyapps.io, replace the URL below -->
-<!-- <iframe src="https://USERNAME.shinyapps.io/APPNAME/" width="100%" height="800" frameborder="0"></iframe> -->
+- **Filters (left):** choose which patients to include by cancer type, stage, mode of presentation, performance status and age.
+- **Survival tab:** Kaplan–Meier curves compared by period, cancer type, presentation, stage, treatment intent or performance status, with median and 12-month survival, the number at risk and a log-rank test.
+- **Cohort comparison tab:** how the distribution of a variable differs between the two periods.
 
-*The app will be embedded here once deployed.*
+The app runs entirely in your browser with [Shinylive](https://posit-dev.github.io/r-shinylive/), so it can take up to a minute to load the first time. The comparisons in the app are unadjusted; see [Survival Analysis](survival.html) for adjusted models.
+
+<iframe src="shinylive_app/index.html" width="100%" height="1150" style="border: 1px solid #ddd; border-radius: 6px;"></iframe>
+
+[Open the app in a new tab](shinylive_app/index.html)

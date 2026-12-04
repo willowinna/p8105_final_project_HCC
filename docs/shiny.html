@@ -285,7 +285,7 @@ $(document).ready(function () {
       </ul>
       <ul class="nav navbar-nav navbar-right">
         <li>
-  <a href="https://github.com/USERNAME/p8105_final_project_HCC">
+  <a href="https://github.com/willowinna/p8105_final_project_HCC">
     <span class="fa fa-github fa-lg"></span>
      
   </a>
@@ -312,10 +312,27 @@ $(document).ready(function () {
 </div>
 
 
-<p>Explore survival curves by period, cancer type, and stage.</p>
-<!-- TODO: after deploying to shinyapps.io, replace the URL below -->
-<!-- <iframe src="https://USERNAME.shinyapps.io/APPNAME/" width="100%" height="800" frameborder="0"></iframe> -->
-<p><em>The app will be embedded here once deployed.</em></p>
+<p>Use this app to explore survival and patient characteristics before
+and during the COVID-19 pandemic.</p>
+<ul>
+<li><strong>Filters (left):</strong> choose which patients to include by
+cancer type, stage, mode of presentation, performance status and
+age.</li>
+<li><strong>Survival tab:</strong> Kaplan–Meier curves compared by
+period, cancer type, presentation, stage, treatment intent or
+performance status, with median and 12-month survival, the number at
+risk and a log-rank test.</li>
+<li><strong>Cohort comparison tab:</strong> how the distribution of a
+variable differs between the two periods.</li>
+</ul>
+<p>The app runs entirely in your browser with <a
+href="https://posit-dev.github.io/r-shinylive/">Shinylive</a>, so it can
+take up to a minute to load the first time. The comparisons in the app
+are unadjusted; see <a href="survival.html">Survival Analysis</a> for
+adjusted models.</p>
+<iframe src="shinylive_app/index.html" width="100%" height="1150" style="border: 1px solid #ddd; border-radius: 6px;">
+</iframe>
+<p><a href="shinylive_app/index.html">Open the app in a new tab</a></p>
 
 
 
