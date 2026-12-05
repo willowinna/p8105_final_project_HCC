@@ -6,14 +6,78 @@ Xinwen Guo (xg2489), Yutong Li (yl6371), Ziang Zhang (zz3593)
 
 ## Motivation
 
+The COVID-19 pandemic raised questions about whether patients referred
+for liver cancer evaluation experienced changes in care. We use data
+from an NHS trust in Newcastle, United Kingdom, to compare patients
+referred before and during the pandemic. Our goal is to describe
+differences in care between these periods and assess what this referral
+cohort can tell us about how care changed during the pandemic.
+
 ## Related Work
+
+[Geh et al. (2022)](https://doi.org/10.1136/bmjgast-2021-000794) compared liver cancer care at the Newcastle center in the year before the COVID-19 pandemic and during its first year. They reported that HCC referrals fell from 190 to 120 and that a larger share of patients with HCC presented with symptoms during the pandemic. A separate study at the Johns Hopkins Multidisciplinary Liver Cancer Clinic examined whether surgical resectability differed before and during the pandemic among patients with hepatocellular carcinoma or biliary tract cancer ([Impact of the COVID-19 Pandemic on Liver Cancer Staging](https://pubmed.ncbi.nlm.nih.gov/36590894/)).
+
+These studies informed our choice to examine how patients presented, what treatment they received, and how long they survived after multidisciplinary review. Using the publicly available Newcastle data, we compared presentation, treatment patterns, time to first treatment, and survival across the two periods for patients with HCC or ICC.
 
 ## Initial Questions
 
+We initially asked whether clinical presentation, treatment patterns,
+time to treatment, and survival differed between patients referred
+before the COVID-19 pandemic and those referred during it. Specifically,
+we asked:
+
+1. Did clinical characteristics at presentation differ between the
+   two periods?
+2. Did the types of treatment patients received differ between the
+   two periods?
+3. Did time to treatment differ between the two periods?
+4. Did survival differ between the two periods?
+
 ## Data
+
+We used the [COVID-19 Effect on Liver Cancer Prediction Dataset](https://www.kaggle.com/datasets/fedesoriano/covid19-effect-on-liver-cancer-prediction-dataset) from Kaggle. The source dataset contained 450 patient records and 27 variables. It included new cases of hepatocellular carcinoma (HCC) and intrahepatic cholangiocarcinoma (ICC) referred to the hepatopancreatobiliary multidisciplinary team at the Newcastle-upon-Tyne NHS Foundation Trust. The pre-pandemic cohort (March 2019–February 2020) included 266 patients (190 HCC and 76 ICC), and the pandemic cohort (March 2020–February 2021) included 184 patients (120 HCC and 64 ICC).
+
+We harmonized the cancer-specific TNM stage fields into a common stage I–IV variable, combining HCC stages IIIA and IIIB into stage III. We grouped recorded treatments into curative treatment, non-curative treatment, and supportive care. For survival analysis, we used time from the multidisciplinary meeting and coded death as the event.
+
+Several variables, including cirrhosis and surveillance history, were recorded primarily for patients with HCC. Treatment intervals were frequently missing, particularly for patients receiving supportive care. During cleaning, negative times from diagnosis to first treatment were set to missing, and a recorded survival time of −0.03 was set to zero. The time-to-treatment models were restricted to patients receiving active treatment who had a non-negative interval and complete model covariates. The dataset documentation did not explicitly state the time units, which the analysis treated as months.
 
 ## Exploratory Analysis
 
+The number of referred patients in the dataset decreased from 266 before the pandemic to 184 during the pandemic. HCC referrals fell from 190 to 120, a decrease of approximately 37%, and ICC referrals fell from 76 to 64, a decrease of approximately 16%. These counts describe referrals to the study center.
+
+The distribution of presentation modes also differed between the two periods. The proportion of patients presenting with symptoms increased from 38.7% (103 of 266) before the pandemic to 53.3% (98 of 184) during the pandemic. The proportion detected through surveillance fell from 26.7% to 17.9%, and the proportion detected incidentally fell from 34.6% to 28.8%. Across both periods, symptomatic presentation was more common among patients with stage IV disease (103 of 135, 76.3%) than among those with stage I disease (30 of 128, 23.4%).
+
+We also examined treatment patterns by TNM stage. Among patients with stage II disease, supportive care accounted for 40.0% (20 of 50) of treatments before the pandemic and 43.3% (13 of 30) during the pandemic. Among patients with stage IV disease, supportive care and medical therapy were the two most common recorded treatment categories in both periods. These descriptive comparisons summarize how presentation and treatment varied across the referral cohorts.
+
 ## Additional Analysis
+### Treatment Intent
+
+Our initial plan was to compare treatment types across periods. For the regression analysis, we focused on whether patients received curative treatment, while the exploratory analysis retained the individual treatment categories.We used logistic regression to examine factors associated with receiving curative treatment. The comparison group included patients who received non-curative treatment or supportive care. The analysis included 300 patients with complete data on treatment intent, study period, and all candidate predictors. Of these patients, 299 had HCC and one had ICC, so the estimates primarily reflect patients with HCC.
+
+In the univariable analysis, the odds ratio for curative treatment during the pandemic compared with the pre-pandemic period was 1.10 (95% CI 0.59–2.02). The confidence interval was wide and included 1. The multivariable model included age, performance status, tumor size, TNM stage group, and etiology. After adjustment for the other variables in that model, patients with advanced-stage disease (III–IV) had lower odds of receiving curative treatment than those with early-stage disease (I–II), with an adjusted odds ratio of 0.037 (95% CI 0.002–0.198).
+
+### Time To Treatment
+
+We analyzed three intervals to first treatment: from diagnosis (n = 153), from the multidisciplinary meeting (MDM; n = 158), and from the decision to treat (n = 103). Each analysis included patients who received active treatment and had a recorded non-negative interval and complete model covariates. We fitted log-linear and Gamma regression models for each interval, adjusting for age, cancer type, and treatment intent. We used 2,000 bootstrap resamples to construct 95% confidence intervals.
+
+For the interval from MDM to first treatment, the log-linear model estimated a 26.7% shorter interval during the pandemic (estimated change −26.7%, 95% bootstrap CI −41.0% to −9.4%). The Gamma model gave a similar estimate (ratio 0.707, 95% bootstrap CI 0.548 to 0.922). Both models were fitted after adding 0.1 to the recorded intervals. For the intervals from diagnosis and from the decision to treat, the bootstrap confidence intervals included the null value in both models. These estimates apply to patients who received active treatment and met the inclusion criteria for each interval.
+
+### Survival Analysis
+
+We measured survival from the multidisciplinary meeting, with death as the event. Median potential follow-up was 26.6 months in the pre-pandemic cohort and 14.6 months in the pandemic cohort. Kaplan–Meier estimates of one-year survival were 56% (95% CI 50% to 62%) before the pandemic and 48% (95% CI 41% to 56%) during the pandemic. The overall log-rank test yielded p = 0.147.
+
+The adjusted Cox model included 447 patients and 262 deaths and accounted for age, sex, cancer type, TNM stage, and performance status. The hazard ratio for the pandemic period was 1.21 (95% CI 0.94 to 1.57) before adjustment and 1.05 (95% CI 0.81 to 1.37) after adjustment. In a sensitivity analysis that censored follow-up at 12 months in both cohorts, the adjusted hazard ratio was 1.07 (95% CI 0.81 to 1.41).
+
+In exploratory analyses by cancer type, the unadjusted log-rank p-values were 0.961 for HCC and 0.028 for ICC. The adjusted hazard ratio for the pandemic period among patients with ICC was 1.31 (95% CI 0.85 to 2.02). The wide confidence interval reflects substantial uncertainty about the magnitude and direction of the association in this subgroup.
+
+### Interactive Exploration
+
+The [Shiny app](shiny.html) lets readers filter the cohort by cancer type, TNM stage, mode of presentation, performance status, and age. It displays Kaplan–Meier curves, numbers at risk, and survival summaries for selected groups. A separate tab compares patient characteristics across the two study periods. The app displays unadjusted comparisons, while the Cox models described above account for patient and clinical characteristics.
 
 ## Discussion
+
+During the first pandemic year, fewer patients with HCC or ICC were referred to the study center, and a larger proportion presented with symptoms. The decline in referrals was greater for HCC than for ICC. Together, these findings describe a change in the volume and mix of referrals received by the center during the pandemic.
+
+Among patients who received active treatment and had a recorded interval, the time from the multidisciplinary meeting to first treatment was shorter during the pandemic in both regression models. Estimates for the other two treatment intervals were less precise. One-year survival was lower in the pandemic cohort in the unadjusted Kaplan–Meier comparison. After adjustment for age, sex, cancer type, TNM stage, and performance status, the hazard ratio was close to 1, with a confidence interval that included both lower and higher death hazards. Restricting follow-up to 12 months in both cohorts yielded a similar estimate.
+
+This study has several limitations. The dataset covers referrals to a single center, so the referral counts cannot establish whether liver cancer incidence changed in the wider population. Missing treatment intervals restricted those analyses to selected patients, and incomplete recording of etiology meant that the treatment-intent model represented almost entirely patients with HCC. Differences in potential follow-up and the small number of patients in some subgroups limited the precision of survival comparisons. The observational design also limits conclusions about whether the pandemic caused the differences observed in this cohort.
