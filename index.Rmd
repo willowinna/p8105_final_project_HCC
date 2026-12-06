@@ -3,27 +3,30 @@ title: "Liver Cancer Care Before and During the COVID-19 Pandemic"
 output:
   html_document:
     toc: false
+    css: styles.css
 ---
 
-Xinwen Guo, Yutong Li, Ziang Zhang · P8105 Data Science I, Fall 2026
+P8105 Data Science I · Fall 2026
 
-<!-- TODO: replace VIDEO_ID with the YouTube ID of the screencast -->
-<!-- <iframe width="720" height="405" src="https://www.youtube.com/embed/VIDEO_ID" frameborder="0" allowfullscreen></iframe> -->
+<img src="pic/liver.jpg" width="75%">
 
 ## Overview
 
-*TODO: two or three sentences on the motivation and main question.*
+The COVID-19 pandemic disrupted routine healthcare worldwide, raising urgent questions about how cancer diagnosis, treatment, and outcomes were affected. Using data from 450 patients referred to the Newcastle-upon-Tyne NHS Foundation Trust (UK) between March 2019 and February 2021, we investigates how liver cancer care, specifically for hepatocellular carcinoma (HCC) and intrahepatic cholangiocarcinoma (ICC), shifted during the first year of the pandemic.
+
 
 ## Key Findings
+- Total referrals dropped by 31%, while symptomatic presentations rose from 38.7% to 53.3% amid lower surveillance.
+- The odds of receiving curative treatment did not significantly change during the pandemic, remaining primarily driven by disease stage.
+- Among actively treated patients, time from multidisciplinary meeting to first treatment was 26.7% shorter during the pandemic.
+- After adjusting, overall mortality risk showed no significant difference between periods.
 
-*TODO: three bullet points summarizing the main results.*
+## Screencast
 
-## Explore
 
-- [Data](data.html): source and cleaning
-- [EDA](eda.html): how the two cohorts compare
-- [Regression](regression.html) and [Survival Analysis](survival.html)
-- [Shiny App](shiny.html): explore survival by subgroup
-- [Full Report](report.html)
+## Team
+- Xinwen Guo(xg2489)
+- Yutong Li(yl6371)
+- Ziang Zhang(zz3593)
 
 GitHub repository: <https://github.com/willowinna/p8105_final_project_HCC>
