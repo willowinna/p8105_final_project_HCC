@@ -24,7 +24,7 @@ navbar:
     - icon: fa-github fa-lg
       href: https://github.com/willowinna/p8105_final_project_HCC
     - icon: fa-youtube fa-lg
-      href: https://www.youtube.com/
+      href: https://www.youtube.com/watch?v=Cz5rNOI14qw
 
 output:
   html_document:
